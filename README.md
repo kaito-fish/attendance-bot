@@ -15,6 +15,9 @@ Cloudflare Workers の Cron Triggers を使って定期実行します。
 worker/
   index.js           # scheduledイベントのエントリポイント
   notify.js          # 通知対象の判定・Discordへの送信処理
+  interactions.js    # 欠席ボタンが押されたときの処理(Discord Interactions Endpoint)
+  absences.js        # 欠席記録の保存・集計(Workers KV)
+  components.js      # ボタンの組み立てとcustom_idの解析
   config.example.js  # 設定ファイルのテンプレート(コピーしてconfig.jsを作る)
 wrangler.example.toml # wrangler.tomlのテンプレート
 ```
@@ -77,6 +80,33 @@ npm run secret:webhook
 ```sh
 npm run secret:admin-webhook
 ```
+
+### 5. 欠席ボタン(任意)
+
+通知に「❌ 欠席した」「📊 自分の欠席回数」ボタンを付け、押した人ごとに授業別の欠席回数を記録できます。
+返信は押した本人にだけ表示され(ephemeral)、記録直後は「↩️ 取り消す」ボタンで取り消せます。同じ日を二重に押しても1回として数えます。
+
+Webhookではボタン操作を受け取れないため、Discordアプリ(Bot)経由で送信する設定が必要です。
+
+1. [Discord Developer Portal](https://discord.com/developers/applications) でアプリを作成し、Botを通知先のサーバーに招待する(権限: `View Channel` / `Send Messages`)
+2. 欠席記録用のKVを作成し、表示された `id` を `wrangler.toml` の `[[kv_namespaces]]` に設定する
+
+   ```sh
+   npx wrangler kv namespace create ABSENCES
+   ```
+
+3. Secretを登録する
+
+   ```sh
+   npm run secret:bot-token    # Bot > Token
+   npm run secret:channel-id   # 通知先チャンネルのID(開発者モードで右クリック→IDをコピー)
+   npm run secret:public-key   # General Information > Public Key
+   ```
+
+4. `npm run deploy` 後、Developer Portal の General Information > **Interactions Endpoint URL** に `https://<workerのURL>/interactions` を設定して保存する(保存時にDiscordが署名検証付きの疎通確認を行う)
+
+`DISCORD_BOT_TOKEN` と `DISCORD_CHANNEL_ID` が設定されているとBot経由(ボタン付き)、未設定なら従来どおり `WEBHOOK_URL` 経由(ボタンなし)で送信します。
+欠席記録は授業名(`CLASSES` の `name`)をキーにしているため、授業名を変えると記録は別扱いになります。
 
 ## 開発・デプロイ
 

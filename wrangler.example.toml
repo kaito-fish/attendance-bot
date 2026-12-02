@@ -5,6 +5,12 @@ compatibility_date = "2026-06-23"
 [observability]
 enabled = true
 
+# 欠席記録の保存先(欠席ボタンを使う場合のみ必要)
+# `npx wrangler kv namespace create ABSENCES` で作成し、表示されたidに置き換える
+[[kv_namespaces]]
+binding = "ABSENCES"
+id = "<your-kv-namespace-id>"
+
 # このブロックは scripts/generate-crons.mjs が worker/config.js から自動生成する。手で編集しない。
 # `npm run generate:crons` で更新される (npm run deploy 時にも自動実行)。
 [triggers]

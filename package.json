@@ -10,7 +10,10 @@
     "deploy": "npm run generate:crons && wrangler deploy",
     "tail": "wrangler tail",
     "secret:webhook": "wrangler secret put WEBHOOK_URL",
-    "secret:admin-webhook": "wrangler secret put ADMIN_WEBHOOK_URL"
+    "secret:admin-webhook": "wrangler secret put ADMIN_WEBHOOK_URL",
+    "secret:bot-token": "wrangler secret put DISCORD_BOT_TOKEN",
+    "secret:channel-id": "wrangler secret put DISCORD_CHANNEL_ID",
+    "secret:public-key": "wrangler secret put DISCORD_PUBLIC_KEY"
   },
   "devDependencies": {
     "vitest": "^4.1.12",

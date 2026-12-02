@@ -1,5 +1,7 @@
 // Webhook URLは wrangler secret (env.WEBHOOK_URL) で管理するため、ここには含めない
 // 送信失敗時の管理者向け通知先も同様にsecret (env.ADMIN_WEBHOOK_URL、任意) で管理する
+// 欠席ボタンを使う場合は DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID / DISCORD_PUBLIC_KEY もsecretで設定する
+// (BOT_NAME / BOT_AVATAR_URL はWebhook送信時のみ有効。Bot送信時はBotのプロフィールが使われる)
 export const CONFIG = {
   BOT_NAME: '出席確認Bot',
   BOT_AVATAR_URL: '',

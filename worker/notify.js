@@ -1,3 +1,5 @@
+import { buildNotificationComponents } from './components.js';
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function getJstNow(date) {
@@ -78,10 +80,10 @@ function buildMessage(cls, config) {
   return lines.join('\n');
 }
 
-function postWebhook(url, payload) {
+function postWebhook(url, payload, headers = {}) {
   return fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(payload),
   });
 }
@@ -101,25 +103,46 @@ async function getRetryAfterMs(response) {
   return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
 }
 
-// 成功時true、最終的に失敗したらfalseを返す
-async function sendNotification(cls, config, env) {
-  const payload = {
-    username: config.BOT_NAME,
-    content: buildMessage(cls, config),
-  };
+const DISCORD_API_BASE = 'https://discord.com/api/v10';
 
-  if (config.BOT_AVATAR_URL) {
-    payload.avatar_url = config.BOT_AVATAR_URL;
+// DISCORD_BOT_TOKEN と DISCORD_CHANNEL_ID が設定されていればBot APIで送る(欠席ボタン付き)。
+// 未設定なら従来どおりWebhookで送る(Webhookではボタンを押しても受け取れないため、ボタンなし)
+function buildRequest(cls, date, config, env) {
+  const content = buildMessage(cls, config);
+
+  if (env.DISCORD_BOT_TOKEN && env.DISCORD_CHANNEL_ID) {
+    const payload = { content };
+    const components = buildNotificationComponents(cls.name, date);
+    if (components) {
+      payload.components = components;
+    } else {
+      console.warn(`授業名が長すぎるため欠席ボタンを付けずに送信します [${cls.name}]`);
+    }
+    return {
+      url: `${DISCORD_API_BASE}/channels/${env.DISCORD_CHANNEL_ID}/messages`,
+      headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+      payload,
+    };
   }
 
+  // Bot APIではメッセージごとに名前・アイコンを変えられないため、Webhook送信時のみ使う
+  const payload = { username: config.BOT_NAME, content };
+  if (config.BOT_AVATAR_URL) payload.avatar_url = config.BOT_AVATAR_URL;
+  return { url: env.WEBHOOK_URL, headers: {}, payload };
+}
+
+// 成功時true、最終的に失敗したらfalseを返す
+async function sendNotification(cls, date, config, env) {
+  const { url, headers, payload } = buildRequest(cls, date, config, env);
+
   try {
-    let response = await postWebhook(env.WEBHOOK_URL, payload);
+    let response = await postWebhook(url, payload, headers);
 
     if (response.status === 429) {
       const retryAfterMs = await getRetryAfterMs(response);
       console.warn(`Discord rate limit [${cls.name}]: ${retryAfterMs}ms後にリトライします`);
       await sleep(retryAfterMs);
-      response = await postWebhook(env.WEBHOOK_URL, payload);
+      response = await postWebhook(url, payload, headers);
     }
 
     if (!response.ok) {
@@ -196,7 +219,7 @@ export async function dispatchNotifications(config, env, now = new Date()) {
   let sent = 0;
   for (const cls of matched) {
     if (sent > 0) await sleep(3000);
-    const ok = await sendNotification(cls, config, env);
+    const ok = await sendNotification(cls, date, config, env);
     if (!ok) failedNames.push(cls.name);
     sent++;
   }
