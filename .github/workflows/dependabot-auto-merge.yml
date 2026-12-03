@@ -19,23 +19,40 @@ jobs:
         id: metadata
         uses: dependabot/fetch-metadata@v2
 
-      # Without dependabot.yml, Dependabot only opens PRs for security alerts,
-      # so every Dependabot PR here is a security update. If version updates are
-      # ever configured, stop auto-merging rather than merge them too.
-      - uses: actions/checkout@v4
+      # dependabot.yml enables version updates for github-actions only, so every
+      # npm Dependabot PR is a security update. Only those are auto-merged;
+      # github-actions version updates are left for manual review.
+      - name: Skip non-npm PRs
+        id: scope
+        run: |
+          if [[ "$HEAD_REF" == dependabot/npm_and_yarn/* ]]; then
+            echo "npm=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not an npm security update ($HEAD_REF). Leaving for manual review."
+          fi
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+
+      # If npm version updates are ever configured, npm PRs may no longer be
+      # security updates: stop auto-merging rather than merge them too.
+      - uses: actions/checkout@v7
+        if: steps.scope.outputs.npm == 'true'
         with:
           ref: ${{ github.base_ref }}
           sparse-checkout: .github
 
-      - name: Ensure version updates are not configured
+      - name: Ensure npm version updates are not configured
+        if: steps.scope.outputs.npm == 'true'
         run: |
-          if [ -f .github/dependabot.yml ] || [ -f .github/dependabot.yaml ]; then
-            echo "::error::dependabot.yml exists, so Dependabot PRs may be regular version updates. Auto-merge disabled."
-            exit 1
-          fi
+          for f in .github/dependabot.yml .github/dependabot.yaml; do
+            if [ -f "$f" ] && grep -Eq '^[[:space:]]*-?[[:space:]]*package-ecosystem:[[:space:]]*["'\'']?npm' "$f"; then
+              echo "::error::$f configures npm version updates, so npm Dependabot PRs may not be security updates. Auto-merge disabled."
+              exit 1
+            fi
+          done
 
       - name: Enable auto-merge
-        if: steps.metadata.outputs.dependency-names != ''
+        if: steps.scope.outputs.npm == 'true' && steps.metadata.outputs.dependency-names != ''
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
