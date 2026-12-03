@@ -345,4 +345,38 @@ describe('dispatchNotifications', () => {
     expect(fetchMock.mock.calls.every(([url]) => url === env.WEBHOOK_URL)).toBe(true);
     errorSpy.mockRestore();
   });
+
+  describe('Bot API送信(DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID設定時)', () => {
+    const botEnv = { ...env, DISCORD_BOT_TOKEN: 'bot-token', DISCORD_CHANNEL_ID: '123' };
+
+    it('チャンネルへ欠席ボタン付きで送る', async () => {
+      const now = new Date('2026-07-06T00:00:00Z'); // JST 2026-07-06(月) 09:00
+      const config = makeConfig([{ name: '授業A', dayOfWeek: 'Mon', hour: 9, minute: 0 }]);
+
+      await dispatchNotifications(config, botEnv, now);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('https://discord.com/api/v10/channels/123/messages');
+      expect(init.headers.Authorization).toBe('Bot bot-token');
+      const payload = JSON.parse(init.body);
+      expect(payload.content).toContain('授業A');
+      expect(payload.username).toBeUndefined();
+      const customIds = payload.components[0].components.map((c) => c.custom_id);
+      expect(customIds).toEqual(['absent:2026-07-06:授業A', 'summary']);
+    });
+
+    it('授業名が長すぎてcustom_idの上限を超える場合はボタンなしで送る', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const now = new Date('2026-07-06T00:00:00Z');
+      const config = makeConfig([{ name: 'あ'.repeat(90), dayOfWeek: 'Mon', hour: 9, minute: 0 }]);
+
+      await dispatchNotifications(config, botEnv, now);
+
+      const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(payload.components).toBeUndefined();
+      expect(warnSpy).toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+  });
 });
