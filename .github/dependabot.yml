@@ -1,0 +1,9 @@
+# GitHub Actions のバージョン更新だけを有効にする。
+# npm はここに追加しないこと: dependabot-auto-merge.yml は「npm の Dependabot PR はすべて
+# セキュリティ修正」という前提で自動マージしている(npm を追加すると自動マージは停止する)。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
